@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright-core";
 import { build } from "esbuild";
+import JSZip from "jszip";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +11,7 @@ const useWebKit = process.argv.includes("--webkit");
 const manifest = JSON.parse(readFileSync("manifest.json", "utf8"));
 const bundle = readFileSync("main.js", "utf8");
 assert.equal(manifest.isDesktopOnly, false);
+assert.ok(!/createElement\(\s*["']script["']|\bnew Function\(|\beval\(/i.test(bundle), "Unexpected dynamic code in plugin bundle");
 assert.deepEqual([...new Set([...bundle.matchAll(/\brequire\(["']([^"']+)["']\)/g)].map((m) => m[1]))], ["obsidian"]);
 const stub = await build({ entryPoints: ["test/entry-stub.ts"], bundle: true, format: "iife", globalName: "obsidian", write: false });
 const browser = useWebKit ? await webkit.launch() : await chromium.launch({ executablePath: exe, headless: true });
@@ -34,6 +36,11 @@ async function testPhone(width, height) {
         getLeaf: () => ({ setViewState: async () => {} }),
       },
       vault: {
+        adapter: {
+          writeBinary: async (path, data) => {
+            window.__export = { path, bytes: Array.from(new Uint8Array(data)) };
+          },
+        },
         getRoot: () => new window.obsidian.TFolder("/"), getAbstractFileByPath: () => null,
         create: async (path, data) => {
           window.__newNote = data;
@@ -107,6 +114,17 @@ async function testPhone(width, height) {
   await page.evaluate(() => window.__view.save());
   assert.equal(await page.evaluate(() => window.__disk), edited);
   console.log("PASS", width, "touch toolbar, cancel, child, sibling, Chinese text, save");
+
+  const exported = await page.evaluate(async () => {
+    await window.__view.exportTo("xmind");
+    return window.__export;
+  });
+  assert.equal(exported?.path, "阅读.xmind");
+  const zip = await JSZip.loadAsync(Uint8Array.from(exported.bytes), { checkCRC32: true });
+  const [sheet] = JSON.parse(await zip.file("content.json").async("string"));
+  assert.equal(sheet.rootTopic.title, "读书计划");
+  assert.ok(sheet.rootTopic.children.attached.some((node) => node.title === "写下感受"));
+  console.log("PASS", width, "XMind archive integrity and edited topics");
 
   if (!useWebKit) await testGestures(page, edited);
   await page.locator(".cm-zoom-label").tap();

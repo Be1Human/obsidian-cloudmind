@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Use native promises and timers for XMind export on desktop and mobile. This removes legacy browser fallbacks that created script elements and modified the host window.
+- Test exported archives for integrity and verify that edited Chinese topics survive export in Chromium and WebKit.
+
 ## 0.5.0
 
 - Open, create and edit mind maps in Obsidian on mobile. Swipe the toolbar, use one finger to pan and pinch to zoom. Drag-and-drop topic reordering remains a desktop feature.
