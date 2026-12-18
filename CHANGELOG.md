@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Open, create and edit mind maps in Obsidian on mobile. Swipe the toolbar, use one finger to pan and pinch to zoom. Drag-and-drop topic reordering remains a desktop feature.
+- Use the pencil or double-tap a topic to edit with the on-screen keyboard. Finish or cancel with a tap.
+- Keep map gestures within the canvas and capture the initial undo state before the first mobile edit.
+- Tested with a simulated mobile Obsidian API in Chromium and WebKit. Physical iOS and Android testing is still pending.
+
 ## 0.4.13
 
 - The mind-map library's own Backspace/Delete shortcut is removed; deleting topics only goes through the plugin's handler (on-screen map only, central topic protected). Before, a background map with its central topic selected could clear all its topics on a single Backspace.

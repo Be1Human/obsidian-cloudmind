@@ -1,6 +1,6 @@
 {
   "name": "cloudmind",
-  "version": "0.4.13",
+  "version": "0.5.0",
   "description": "XMind-style mind maps for Obsidian, stored as plain Markdown.",
   "main": "main.js",
   "license": "MIT",
@@ -16,6 +16,7 @@
     "shots:obsidian": "node test/obsidian-real.mjs shots",
     "build:harness": "esbuild test/harness.ts --bundle --format=iife --outfile=test/harness.js --alias:obsidian=./test/obsidian-stub.ts --main-fields=module,main --loader:.json=json --log-level=error",
     "lint:review": "node tools/obsidian-review/node_modules/eslint/bin/eslint.js -c tools/obsidian-review/eslint.config.mjs src manifest.json package.json LICENSE",
+    "test:mobile": "npm run build && node test/mobile.mjs",
     "test": "npm run test:md && npm run test:ui"
   },
   "dependencies": {

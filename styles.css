@@ -677,3 +677,104 @@
   width: 14px;
   height: 14px;
 }
+
+/* 手机和平板：工具栏沿停靠方向滚动，避免把画布挤出屏幕。 */
+.cm-mobile .cm-canvas {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: contain;
+}
+.cm-mobile .cm-toolbar[data-orient="h"] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  box-sizing: border-box;
+}
+.cm-mobile .cm-group,
+.cm-mobile .cm-grip {
+  flex-shrink: 0;
+}
+.cm-mobile .cm-toolbar .cm-btn,
+.cm-mobile .cm-zoom .cm-btn,
+.cm-mobile .cm-edit-controls button {
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.cm-mobile .cm-zoom {
+  right: 8px;
+  bottom: 8px;
+}
+.cm-mobile .cm-zoom-label {
+  line-height: 44px;
+}
+.cm-mobile .cm-status {
+  padding: 0 4px;
+  min-height: 30px;
+  overflow-x: auto;
+}
+.cm-mobile .cm-seg-hint,
+.cm-mobile .cm-seg:last-child {
+  display: none;
+}
+.cm-mobile .cm-empty {
+  width: max-content;
+  max-width: 80%;
+  bottom: 68px;
+}
+.cm-edit-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 4px 8px;
+  z-index: 15;
+  background: var(--background-secondary);
+}
+.smm-node-edit-wrap.cm-mobile-input {
+  left: var(--cm-input-x) !important;
+  top: var(--cm-input-y) !important;
+  width: var(--cm-input-width) !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  min-height: 46px !important;
+  max-height: 28vh;
+  overflow-y: auto;
+  transform: none !important;
+  padding: 10px !important;
+  margin: 0 !important;
+  font-size: 17px !important;
+  line-height: 1.45 !important;
+  color: var(--text-normal) !important;
+  background: var(--background-primary) !important;
+  border: 2px solid var(--interactive-accent);
+  border-radius: 8px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+@media (max-width: 600px) {
+  .cm-popover {
+    box-sizing: border-box;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    overflow: auto;
+  }
+  .cm-theme-grid, .cm-theme-grid.is-box {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cm-icon-grid {
+    grid-template-columns: repeat(6, 40px);
+  }
+  .cm-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .cm-suggest {
+    max-height: min(32vh, 260px);
+  }
+}

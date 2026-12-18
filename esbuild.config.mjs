@@ -1,6 +1,5 @@
 import esbuild from "esbuild";
 import process from "process";
-import { builtinModules } from "module";
 
 const prod = process.argv[2] === "production";
 
@@ -9,7 +8,6 @@ const ctx = await esbuild.context({
   bundle: true,
   external: [
     "obsidian",
-    "electron",
     "@codemirror/autocomplete",
     "@codemirror/collab",
     "@codemirror/commands",
@@ -21,8 +19,18 @@ const ctx = await esbuild.context({
     "@lezer/common",
     "@lezer/highlight",
     "@lezer/lr",
-    ...builtinModules,
   ],
+  // xml-js uses sax's string parser. Its optional Node stream adapter is
+  // unavailable in the mobile WebView. Use sax's built-in browser fallback.
+  plugins: [{
+    name: "sax-browser",
+    setup(build) {
+      build.onResolve({ filter: /^stream$/ }, ({ importer }) =>
+        /[\\/]sax[\\/]lib[\\/]sax\.js$/.test(importer) ? { path: "stream", namespace: "sax-browser" } : undefined
+      );
+      build.onLoad({ filter: /^stream$/, namespace: "sax-browser" }, () => ({ contents: "module.exports = {}" }));
+    },
+  }],
   format: "cjs",
   target: "es2020",
   logLevel: "info",

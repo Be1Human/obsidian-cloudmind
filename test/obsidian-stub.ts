@@ -76,6 +76,7 @@ w.createFragment = () => document.createDocumentFragment();
 w.activeDocument = document;
 w.activeWindow = window;
 
+export const Platform = { get isMobile() { return !!w.__mobile; } };
 export class TextFileView {
   contentEl: HTMLElement = document.createElement("div");
   app: any = w.__app;

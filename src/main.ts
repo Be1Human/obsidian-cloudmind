@@ -1,4 +1,4 @@
-import { MarkdownView, Menu, Notice, Plugin, TFile, TFolder, WorkspaceLeaf, normalizePath, setIcon } from "obsidian";
+import { MarkdownView, Menu, Notice, Platform, Plugin, TFile, TFolder, WorkspaceLeaf, normalizePath, setIcon } from "obsidian";
 import { CloudMindView, VIEW_TYPE } from "./view";
 import { FM_MARK, LEGACY_MARKS, hasMindmapMark, newMindmapText } from "./mdTree";
 import { CloudMindSettings, DEFAULT_SETTINGS } from "./settings";
@@ -70,7 +70,7 @@ export default class CloudMindPlugin extends Plugin {
 
   async onload() {
     await this.loadSettings();
-    this.setupDeleteDiagnostics();
+    if (!Platform.isMobile) this.setupDeleteDiagnostics();
     this.registerView(VIEW_TYPE, (leaf) => new CloudMindView(leaf, this));
     this.addSettingTab(new CloudMindSettingTab(this.app, this));
 
@@ -131,9 +131,11 @@ export default class CloudMindPlugin extends Plugin {
     );
 
     // ④ 底部状态栏入口：一直显示，点一下就能预览 / 切回文本
-    this.statusEl = this.addStatusBarItem();
-    this.statusEl.addClass("cm-appstatus");
-    this.statusEl.addEventListener("click", (ev) => this.onStatusClick(ev));
+    if (!Platform.isMobile) {
+      this.statusEl = this.addStatusBarItem();
+      this.statusEl.addClass("cm-appstatus");
+      this.statusEl.addEventListener("click", (ev) => this.onStatusClick(ev));
+    }
 
     // ⑤ 每篇笔记右上角的按钮 + 自动识别导图笔记
     // （注意：标记不能用 mindmap-plugin，那是 obsidian-markmind / enhancing-mindmap 的）
@@ -146,7 +148,8 @@ export default class CloudMindPlugin extends Plugin {
     // 只在首次安装 / 版本更新后提示一次，平时启动不打扰
     const ver = this.manifest.version;
     if (this.settings.lastVersion !== ver) {
-      new Notice(this.settings.lastVersion ? `CloudMind 已更新到 ${ver}` : `CloudMind ${ver} 已启用：点笔记右上角的导图图标即可预览`);
+      const hint = Platform.isMobile ? "在命令面板搜索 CloudMind 新建或预览导图" : "点笔记右上角的导图图标即可预览";
+      new Notice(this.settings.lastVersion ? `CloudMind 已更新到 ${ver}` : `CloudMind ${ver} 已启用：${hint}`);
       void this.updateSettings({ lastVersion: ver });
     }
   }

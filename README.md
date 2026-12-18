@@ -16,7 +16,13 @@ Your note **is** the mind map. Headings and lists become branches, and every edi
 - **Feels like XMind.** `Tab`, `Enter`, drag and drop, summaries, frames, relation lines, 10 themes and 8 layouts.
 - **Links included.** Type `[[` in a node to link another note.
 
-> Desktop only · Obsidian 1.5.0+ · The interface is in Simplified Chinese.
+> Desktop and mobile · Obsidian 1.5.0+ · The interface is in Simplified Chinese.
+
+### On a phone or tablet
+
+Starting with 0.5.0, open the command palette and search for **CloudMind**. Choose **新建思维导图** to create a map or **将当前笔记以思维导图预览** to open a note. Tap a topic to select it. Double-tap it or tap the pencil to edit, then tap **完成** to save the change or **取消** to discard it.
+
+Drag with one finger to pan and pinch with two to zoom. Swipe along the toolbar for more actions. Dragging a finger over a topic pans the canvas. Use desktop for drag-and-drop reordering. Touch tests use simulated phone viewports in Chromium and WebKit. Physical iOS and Android devices have not yet been verified.
 
 ---
 
@@ -152,6 +158,8 @@ npm ci
 npm run dev           # watch build
 npm run build         # production build
 npm test              # round-trip and UI tests (needs Chromium)
+npm run test:mobile   # production bundle, simulated touch (set CHROME_PATH)
+node test/mobile.mjs --webkit  # optional, with Playwright WebKit installed
 npm run lint:review   # Obsidian community review lint
 ```
 

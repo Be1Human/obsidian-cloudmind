@@ -1,4 +1,5 @@
-import { App, Menu, Modal, Notice, TextFileView, WorkspaceLeaf, normalizePath, setIcon } from "obsidian";
+import { App, Menu, Modal, Notice, Platform, TextFileView, WorkspaceLeaf, normalizePath, setIcon } from "obsidian";
+import { bindCanvasTouch, editSelected, MOBILE_GROUPS, positionEditor, recordInitialTree, type TouchMap } from "./mobile";
 import MindMap from "simple-mind-map";
 import Drag from "simple-mind-map/src/plugins/Drag.js";
 import Select from "simple-mind-map/src/plugins/Select.js";
@@ -49,16 +50,12 @@ function setupMindMap() {
   };
   // 拖拽换位置：感应区更宽、判定更及时
   improveDrag(Drag);
-  MindMap.usePlugin(Drag)
-    .usePlugin(Select)
-    .usePlugin(KeyboardNavigation)
-    .usePlugin(AssociativeLine)
-    .usePlugin(OuterFrame)
-    .usePlugin(RainbowLines)
-    .usePlugin(Export)
-    .usePlugin(ExportXMind)
-    .usePlugin(NodeImgAdjust)
-    .usePlugin(TouchEvent);
+  const registry = MindMap as { usePlugin(plugin: unknown): void };
+  for (const plugin of [Drag, Select, KeyboardNavigation, AssociativeLine, OuterFrame, RainbowLines, Export, ExportXMind, NodeImgAdjust]) {
+    registry.usePlugin(plugin);
+  }
+  // The stock touch plugin synthesizes mouse events on the entire window.
+  if (!Platform.isMobile) registry.usePlugin(TouchEvent);
 }
 
 /* ------------------------------------------------------------ 小工具 */
@@ -184,6 +181,9 @@ const NODEBAR_ITEMS: string[] = [
 
 export class CloudMindView extends TextFileView {
   mm: any = null;
+  private get touchMap(): TouchMap | null {
+    return this.mm as TouchMap | null;
+  }
   private doc: ParsedDoc | null = null;
   private lastText = "";
   /** 用户是否真的在导图里改过东西；没改过就不会写回文件 */
@@ -193,6 +193,7 @@ export class CloudMindView extends TextFileView {
   private stageEl!: HTMLElement;
   private canvasEl!: HTMLElement;
   private toolbarEl!: HTMLElement;
+  private editControls?: HTMLElement;
   private gripEl!: HTMLElement;
   private nodebarEl!: HTMLElement;
   private emptyEl!: HTMLElement;
@@ -244,12 +245,13 @@ export class CloudMindView extends TextFileView {
     setupMindMap();
     this.contentEl.empty();
     this.contentEl.classList.add("cm-view");
+    this.contentEl.classList.toggle("cm-mobile", Platform.isMobile);
 
     this.mainEl = this.contentEl.createDiv({ cls: "cm-main" });
     this.stageEl = this.mainEl.createDiv({ cls: "cm-stage" });
     this.canvasEl = this.stageEl.createDiv({ cls: "cm-canvas" });
     this.emptyEl = this.stageEl.createDiv({ cls: "cm-empty" });
-    this.emptyEl.setText("这张导图还是空的：选中中心主题后按 Tab，添加第一个子主题");
+    this.emptyEl.setText(Platform.isMobile ? "轻点中心主题，再点工具栏的子主题按钮" : "这张导图还是空的：选中中心主题后按 Tab，添加第一个子主题");
     this.nodebarEl = this.stageEl.createDiv({ cls: "cm-nodebar" });
     this.buildZoomBar();
     this.fabEl = this.stageEl.createDiv({ cls: "cm-fab" });
@@ -260,6 +262,7 @@ export class CloudMindView extends TextFileView {
     this.buildNodebar();
     this.statusEl = this.contentEl.createDiv({ cls: "cm-status" });
     this.buildStatus();
+    if (Platform.isMobile) this.setupMobile();
 
     // 工具栏、快捷条上点按钮时不抢走键盘焦点，这样点完还能直接用键盘继续编辑
     for (const el of [this.toolbarEl, this.nodebarEl, this.fabEl]) {
@@ -307,6 +310,30 @@ export class CloudMindView extends TextFileView {
 
     this.applySettings();
     this.renderStatus();
+  }
+
+  private setupMobile() {
+    const controls = this.editControls = this.contentEl.createDiv({ cls: "cm-edit-controls cm-hidden" });
+    const cancel = controls.createEl("button", { text: "取消" });
+    controls.createSpan({ text: "编辑主题" });
+    const done = controls.createEl("button", { text: "完成", cls: "mod-cta" });
+    controls.addEventListener("mousedown", (event) => event.preventDefault());
+    cancel.addEventListener("click", () => this.endTextEdit(true));
+    done.addEventListener("click", () => {
+      this.endTextEdit(false);
+      this.touchMap?.command.originAddHistory();
+    });
+    bindCanvasTouch(this, this.canvasEl, () => this.touchMap);
+    this.registerDomEvent(this.canvasEl, "dblclick", (event) => {
+      if (this.editing) event.stopPropagation();
+    }, true);
+    // iOS and Android can suspend the WebView before the usual debounce fires.
+    this.registerDomEvent(this.contentEl.ownerDocument, "visibilitychange", () => {
+      if (!this.mm || !this.contentEl.ownerDocument.hidden) return;
+      if (this.editBoxShown()) this.endTextEdit(false);
+      this.touchMap?.command.originAddHistory();
+      if (this.touched) void this.save();
+    });
   }
 
   async onClose() {
@@ -465,6 +492,7 @@ export class CloudMindView extends TextFileView {
       const w = this.canvasEl.clientWidth;
       const h = this.canvasEl.clientHeight;
       if (w <= 0 || h <= 0) return;
+      if (this.editing && this.editControls) positionEditor(this.touchMap, this.editControls);
       this.clampFloat();
       if (!this.mm) {
         this.lastW = w;
@@ -521,6 +549,7 @@ export class CloudMindView extends TextFileView {
       theme: this.curThemeId(),
       readonly: false,
       initRootNodePosition: ["center", "center"],
+      ...(Platform.isMobile ? { fit: true, fitPadding: 16 } : {}),
       // —— 向 XMind 对齐的交互 ——
       mousewheelAction: "move", // 滚轮平移，Ctrl+滚轮缩放
       // 库自带的滚轮处理对触控板很不友好（会跳），换成我们自己的平滑实现
@@ -534,8 +563,8 @@ export class CloudMindView extends TextFileView {
       defaultInsertSecondLevelNodeText: "分支主题",
       defaultInsertBelowSecondLevelNodeText: "子主题",
       defaultGeneralizationText: "概要",
-      textAutoWrapWidth: 420,
-      maxHistoryCount: 500,
+      textAutoWrapWidth: Platform.isMobile ? 220 : 420,
+      maxHistoryCount: Platform.isMobile ? 80 : 500,
       addHistoryTime: 300,
       hoverRectColor: "rgba(75, 141, 246, 0.55)",
       hoverRectPadding: 3,
@@ -583,6 +612,7 @@ export class CloudMindView extends TextFileView {
     });
     mm.on("view_data_change", () => this.scheduleNodeBar());
     mm.on("node_tree_render_end", () => {
+      if (Platform.isMobile && this.touchMap) recordInitialTree(this.touchMap);
       this.markLinkNodes();
       this.scheduleNodeBar();
       this.scheduleStatus();
@@ -596,6 +626,13 @@ export class CloudMindView extends TextFileView {
     mm.on("before_show_text_edit", () => {
       keyLog.note("edit-start " + (this.file?.basename ?? "?"));
       this.editing = true;
+      if (this.editControls) {
+        const controls = this.editControls;
+        controls.removeClass("cm-hidden");
+        window.queueMicrotask(() => {
+          if (this.editing) positionEditor(this.touchMap, controls);
+        });
+      }
       this.closePopover();
       this.hideNodeBar();
       this.renderStatus();
@@ -603,6 +640,7 @@ export class CloudMindView extends TextFileView {
     mm.on("hide_text_edit", () => {
       keyLog.note("edit-end " + (this.file?.basename ?? "?"));
       this.editing = false;
+      this.editControls?.addClass("cm-hidden");
       this.renderStatus();
       this.scheduleNodeBar();
     });
@@ -637,7 +675,16 @@ export class CloudMindView extends TextFileView {
     });
     mm.on("hide_text_edit", () => (this.freshEdit = null));
     mm.on("node_dblclick", (node: any) => keyLog.note("dblclick " + String(node?.getData?.("text") ?? "").slice(0, 10)));
+    let lastTap: { node: unknown; time: number } | null = null;
     mm.on("node_click", (node: any, e: MouseEvent) => {
+      if (Platform.isMobile && !this.editing) {
+        const time = performance.now();
+        if (lastTap && lastTap.node === node && time - lastTap.time < 350 && this.sel()[0] === node) {
+          lastTap = null;
+          // Wait for the library to finish activating the tapped node.
+          window.queueMicrotask(() => { if (!this.editing) editSelected(this.touchMap); });
+        } else lastTap = { node, time };
+      }
       keyLog.note("click " + String(node?.getData?.("text") ?? "").slice(0, 10));
       // Ctrl/Cmd + 点击：打开节点里引用的笔记（和 Obsidian 编辑器一致）
       if (e && (e.ctrlKey || e.metaKey)) this.openNodeLinks(node, e, true);
@@ -690,6 +737,7 @@ export class CloudMindView extends TextFileView {
     this.wiki?.close();
     if (this.editing) {
       this.editing = false;
+      this.editControls?.addClass("cm-hidden");
       this.renderStatus();
     }
   }
@@ -794,6 +842,7 @@ export class CloudMindView extends TextFileView {
     //  ① 刚新建、还没改过的节点（默认文字整段选中）→ 撤销这次新建
     //  ② 编辑框已经是空的 → 再按删除就删掉这个节点（大纲软件的习惯）
     if (t?.closest?.(".smm-node-edit-wrap") && this.editBoxShown()) {
+      if (Platform.isMobile) return why("text");
       const kind = this.deleteFromEditBox(e);
       if (!kind) return why("text");
       e.preventDefault();
@@ -979,7 +1028,7 @@ export class CloudMindView extends TextFileView {
     const doc = this.contentEl.ownerDocument;
     const win = doc.defaultView ?? window;
     const begin = () => {
-      const el = doc.querySelector<HTMLElement>(".smm-node-edit-wrap");
+      const el = this.touchMap?.renderer.textEdit.textEditNode;
       if (!el) return;
       el.focus();
       // 光标放到文字末尾、插入 [[（不覆盖原有文字），再通知编辑框内容变了：触发笔记搜索、重新测量节点大小
@@ -994,6 +1043,11 @@ export class CloudMindView extends TextFileView {
       el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: "[[" }));
     };
     if (this.mm.renderer.textEdit.isShowTextEdit()) return begin();
+    if (Platform.isMobile) {
+      editSelected(this.touchMap);
+      begin();
+      return;
+    }
     // 必须等这次点击在 body 上冒泡完再打开编辑框，否则导图会把这次点击当成“点了编辑框外面”，
     // 刚打开就被关掉
     window.setTimeout(() => {
@@ -1130,6 +1184,7 @@ export class CloudMindView extends TextFileView {
   private buildSpecs() {
     const S = (s: BtnSpec) => (this.specs[s.id] = s);
     const mm = () => this.mm;
+    S({ id: "edit", icon: "pencil", label: "编辑", tip: "编辑选中主题", need: true, run: () => editSelected(this.touchMap) });
     S({ id: "undo", icon: "undo-2", label: "撤销", tip: "撤销 (Ctrl+Z)", run: () => mm()?.execCommand("BACK") });
     S({ id: "redo", icon: "redo-2", label: "重做", tip: "重做 (Ctrl+Y)", run: () => mm()?.execCommand("FORWARD") });
 
@@ -1221,6 +1276,7 @@ export class CloudMindView extends TextFileView {
     if (withLabel) b.createSpan({ cls: "cm-lbl", text: spec.label });
     b.addEventListener("click", (ev) => {
       if (b.disabled) return;
+      if (Platform.isMobile) ev.stopPropagation();
       spec.run(ev, b);
     });
     return b;
@@ -1232,7 +1288,7 @@ export class CloudMindView extends TextFileView {
     setIcon(this.gripEl, "grip-vertical");
     this.bindGrip(this.gripEl);
 
-    TOOLBAR_GROUPS.forEach((group, gi) => {
+    (Platform.isMobile ? MOBILE_GROUPS : TOOLBAR_GROUPS).forEach((group, gi) => {
       if (gi > 0) bar.createDiv({ cls: "cm-sep" });
       const g = bar.createDiv({ cls: "cm-group" });
       group.forEach((id) => {
@@ -1248,6 +1304,7 @@ export class CloudMindView extends TextFileView {
   }
 
   private buildNodebar() {
+    if (Platform.isMobile) return;
     NODEBAR_ITEMS.forEach((id) => {
       if (id === "|") return void this.nodebarEl.createDiv({ cls: "cm-sep" });
       const spec = this.specs[id];
@@ -1312,6 +1369,7 @@ export class CloudMindView extends TextFileView {
   }
 
   private scheduleNodeBar() {
+    if (Platform.isMobile) return;
     if (this.nbRaf) return;
     this.nbRaf = window.requestAnimationFrame(() => {
       this.nbRaf = 0;
@@ -1867,7 +1925,7 @@ export class CloudMindView extends TextFileView {
       )
     );
     menu.addSeparator();
-    menu.addItem((i) =>
+    if (!Platform.isMobile) menu.addItem((i) =>
       i.setTitle("紧凑图标").setChecked(s.toolbarSize === "compact").onClick(() =>
         this.plugin.updateSettings({ toolbarSize: s.toolbarSize === "compact" ? "normal" : "compact" })
       )
@@ -1875,7 +1933,7 @@ export class CloudMindView extends TextFileView {
     menu.addItem((i) =>
       i.setTitle("按钮显示文字").setChecked(s.toolbarLabels).onClick(() => this.plugin.updateSettings({ toolbarLabels: !s.toolbarLabels }))
     );
-    menu.addItem((i) =>
+    if (!Platform.isMobile) menu.addItem((i) =>
       i.setTitle("节点快捷条").setChecked(s.showNodeBar).onClick(() => this.plugin.updateSettings({ showNodeBar: !s.showNodeBar }))
     );
     menu.addItem((i) =>

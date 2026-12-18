@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, Platform, PluginSettingTab, Setting } from "obsidian";
 import type CloudMindPlugin from "./main";
 import { POS_LABELS, ToolbarPos } from "./settings";
 
@@ -22,7 +22,7 @@ export class CloudMindSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl)
+    if (!Platform.isMobile) new Setting(containerEl)
       .setName("图标大小")
       .addDropdown((d) =>
         d
@@ -37,7 +37,7 @@ export class CloudMindSettingTab extends PluginSettingTab {
       .setDesc("在图标旁边显示按钮名称，初次使用更容易找到功能。")
       .addToggle((t) => t.setValue(s.toolbarLabels).onChange((v) => this.plugin.updateSettings({ toolbarLabels: v })));
 
-    new Setting(containerEl)
+    if (!Platform.isMobile) new Setting(containerEl)
       .setName("节点快捷条")
       .setDesc("选中一个节点时，在它上方浮出常用操作（加子主题、颜色、加粗、备注等）。")
       .addToggle((t) => t.setValue(s.showNodeBar).onChange((v) => this.plugin.updateSettings({ showNodeBar: v })));
